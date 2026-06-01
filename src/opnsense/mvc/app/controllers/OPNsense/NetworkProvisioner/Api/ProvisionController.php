@@ -25,7 +25,7 @@ class ProvisionController extends ApiControllerBase
     public function runAction()
     {
         if (!$this->request->isPost()) {
-            return array("status" => "failed", "message" => "POST required");
+            return ["status" => "failed", "message" => "POST required"];
         }
 
         $data = $this->request->getJsonRawBody(true);
@@ -37,7 +37,7 @@ class ProvisionController extends ApiControllerBase
         $fw_group    = preg_replace('/[^a-zA-Z0-9_-]/', '', $data['fw_group'] ?? '');
 
         if (empty($vlan_id) || empty($network) || empty($mask) || empty($description)) {
-            return array("status" => "failed", "message" => "Missing required fields.");
+            return ["status" => "failed", "message" => "Missing required fields."];
         }
 
         // 1. IP Math
@@ -48,81 +48,82 @@ class ProvisionController extends ApiControllerBase
         $dhcp_end     = long2ip($ip_long + $network_size - 2);
 
         $log = [];
+        $log[] = "Setting up ${description}: {$network}/${mask} with vlan ${vlan_id} on ${parent_if} and adding to ${fw_group}";
 
-        // Check interfaces for overlap
-        $new_net = $this->get_net_bounds($network, $mask);
-        if (isset($configXML->interfaces)) {
-            foreach ($configXML->interfaces->children() as $if_id => $if_data) {
+        // Fetch Native OPNsense Config as SimpleXMLElement
+        $configObj = Config::getInstance();
+        $configXML = $configObj->object();
 
-                // Duplicate Description Check
-                if (isset($if_data->descr) && strtolower((string)$if_data->descr) === strtolower($description)) {
-                    throw new \Exception("An interface with the description '$description' already exists.");
-                }
-
-                // Network Overlap Check (Only process static IPv4 interfaces)
-                if (isset($if_data->ipaddr) && isset($if_data->subnet) && filter_var((string)$if_data->ipaddr, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-                    $existing_net = $get_net_bounds((string)$if_data->ipaddr, (int)$if_data->subnet);
-
-                    // Mathematical Overlap condition: Max(StartA, StartB) <= Min(EndA, EndB)
-                    if (max($new_net['start'], $existing_net['start']) <= min($new_net['end'], $existing_net['end'])) {
-                        $conflict_descr = isset($if_data->descr) ? (string)$if_data->descr : $if_id;
-                        throw new \Exception("Network Overlap: $network/$mask conflicts with existing interface '{$conflict_descr}' (" . (string)$if_data->ipaddr . "/" . (string)$if_data->subnet . ").");
-                    }
+        $error_count = 0;
+        // Check for overlapping VLANs
+        if ($configXML->vlans->vlan !== FALSE) {
+            foreach ($configXML->vlans->vlan as $v) {
+                if ((string)$v->tag === $vlan_id && (string)$v->if === $parent_if) {
+                    $log[] = "VLAN Overlap: {$v->tag}";
+                    $error_count ++;
                 }
             }
         }
 
+        // Check interfaces for overlap
+        $new_net = $this->get_net_bounds($network, $mask);
+
+        foreach ($configXML->interfaces->children() as $if_id => $if_data) {
+            // Duplicate Description Check
+            if (isset($if_data->descr) && strtolower((string)$if_data->descr) === strtolower(str_replace(' ','',$description))) {
+                $log[] = "Interface Description Overlap: '$description' already exists.";
+                $error_count ++;
+            }
+
+            // Network Overlap Check (Only process static IPv4 interfaces)
+            if (isset($if_data->ipaddr) && isset($if_data->subnet) && filter_var((string)$if_data->ipaddr, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+                $existing_net = $this->get_net_bounds((string)$if_data->ipaddr, (int)$if_data->subnet);
+
+                // Mathematical Overlap condition: Max(StartA, StartB) <= Min(EndA, EndB)
+                if (max($new_net['start'], $existing_net['start']) <= min($new_net['end'], $existing_net['end'])) {
+                    $conflict_descr = isset($if_data->descr) ? (string)$if_data->descr : $if_id;
+                    $log[] = "Network Overlap: $network/$mask conflicts with existing interface '{$conflict_descr}' (" . (string)$if_data->ipaddr . "/" . (string)$if_data->subnet . ").";
+                    $error_count ++;
+                }
+            }
+        }
+
+
         // Check for Kea DHCP Range overlaps
-        if (isset($configXML->OPNsense->Kea->dhcp4->subnets->subnet4)) {
+        if ($configXML->OPNsense->Kea->dhcp4->subnets->subnet4 !== FALSE) {
             foreach ($configXML->OPNsense->Kea->dhcp4->subnets->subnet4 as $kea_subnet) {
                 $subnet_str = (string)$kea_subnet->subnet; // Format: "192.168.1.0/24"
                 $parts = explode('/', $subnet_str);
 
                 if (count($parts) === 2 && filter_var($parts[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-                    $existing_kea = $get_net_bounds($parts[0], (int)$parts[1]);
+                    $existing_kea = $this->get_net_bounds($parts[0], (int)$parts[1]);
 
                     if (max($new_net['start'], $existing_kea['start']) <= min($new_net['end'], $existing_kea['end'])) {
-                        throw new \Exception("DHCP Overlap: $network/$mask conflicts with existing Kea subnet '{$subnet_str}'.");
+                        $log[] = "DHCP Overlap: $network/$mask conflicts with existing Kea subnet '{$subnet_str}'.";
+                        $error_count ++;
                     }
                 }
             }
         }
 
-        // Check for overlapping VLANs
-        if (isset($configXML->vlans->vlan)) {
-            foreach ($configXML->vlans->vlan as $v) {
-                if ((string)$v->tag === $vlan_id && (string)$v->if !== $parent_if) {
-                    throw new \Exception("VLAN Collision: Tag $vlan_id is already assigned to a different physical interface (" . (string)$v->if . ").");
-                }
-            }
+        if ( $error_count ) {
+            return [ "status" => "failure", "log" => $log, "message" => "{$error_count} Overlaps found."];
         }
 
         try {
-            // Fetch Native OPNsense Config as SimpleXMLElement
-            $configObj = Config::getInstance();
-            $configXML = $configObj->object();
-
             $vlan_iface_name = "{$parent_if}_vlan{$vlan_id}";
 
             // A. Write VLAN Node
             if (!isset($configXML->vlans)) { $configXML->addChild('vlans'); }
-            $vlan_exists = false;
-            foreach ($configXML->vlans->vlan as $v) {
-                if ((string)$v->tag === $vlan_id && (string)$v->if === $parent_if) {
-                    $vlan_exists = true; break;
-                }
-            }
-            if (!$vlan_exists) {
-                $uuid = $this->gen_UUID();
-                $new_vlan = $configXML->vlans->addChild('vlan');
-                $new_vlan->addAttribute('uuid', $uuid);
-                $new_vlan->addChild('if', $parent_if);
-                $new_vlan->addChild('tag', $vlan_id);
-                $new_vlan->addChild('pcp', '0');
-                $new_vlan->addChild('descr', $description);
-                $new_vlan->addChild('vlanif', $vlan_iface_name);
-                $log[] = "Appended VLAN $vlan_id to config.";
-            }
+            $uuid = $this->gen_UUID();
+            $new_vlan = $configXML->vlans->addChild('vlan');
+            $new_vlan->addAttribute('uuid', $uuid);
+            $new_vlan->addChild('if', $parent_if);
+            $new_vlan->addChild('tag', $vlan_id);
+            $new_vlan->addChild('pcp', '0');
+            $new_vlan->addChild('descr', $description);
+            $new_vlan->addChild('vlanif', $vlan_iface_name);
+            $log[] = "Appended VLAN $vlan_id to config.";
 
             // B. Write Logical Interface Node
             $next_id = 1;

@@ -69,11 +69,11 @@
                     if (data.status === "success") {
                         $("#provision_status").html("<span style='color:green;'>" + data.message + "</span><br><pre>" + data.log.join('\n') + "</pre>");
                     } else {
-                        $("#provision_status").html("<span style='color:red;'>Error: " + data.message + "</span>");
+                        $("#provision_status").html("<span style='color:red;'>Error: " + data.message + "</span><br><pre>" + data.log.join('\n') + "</pre>");
                     }
                 },
                 error: function() {
-                    $("#provision_status").html("<span style='color:red;'>API Request Failed. Check console or core logs.</span>");
+                    $("#provision_status").html("<span style='color:red;'>API Request Failed. Check console or core logs.</span><br><pre>" + data.message + "<br>" + data.log.join('\n') + "</pre>");
                 }
             });
         });
