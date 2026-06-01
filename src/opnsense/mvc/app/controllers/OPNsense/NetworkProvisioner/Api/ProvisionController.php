@@ -59,7 +59,7 @@ class ProvisionController extends ApiControllerBase
         if ($configXML->vlans->vlan !== FALSE) {
             foreach ($configXML->vlans->vlan as $v) {
                 if ((string)$v->tag === $vlan_id && (string)$v->if === $parent_if) {
-                    $log[] = "VLAN Overlap: {$v->tag}";
+                    $log[] = "VLAN Overlap: VLAN {$v->tag} already exists on {$parent_if}";
                     $error_count ++;
                 }
             }
