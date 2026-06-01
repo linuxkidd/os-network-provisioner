@@ -202,7 +202,7 @@ class ProvisionController extends ApiControllerBase
             return ["status" => "success", "log" => $log, "message" => "Provisioning Complete."];
 
         } catch (\Exception $e) {
-            return ["status" => "failed", "message" => $e->getMessage()];
+            return ["status" => "failed", "log" => $log, "message" => $e->getMessage()];
         }
     }
 }
