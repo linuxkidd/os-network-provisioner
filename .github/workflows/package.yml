@@ -130,6 +130,13 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/*.pkg --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/*.pkg --verify-tag --notes-from-tag \
+            # Release notes: the annotated tag's message without its first
+            # line (the title). This job has no checkout, so ask the API.
+            sha=$(gh api "repos/$GH_REPO/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)
+            if [ "$(gh api "repos/$GH_REPO/git/ref/tags/$GITHUB_REF_NAME" --jq .object.type)" = tag ]; then
+              gh api "repos/$GH_REPO/git/tags/$sha" --jq .message | sed '1d' | sed '/./,$!d' > notes.md
+            fi
+            [ -s notes.md ] || echo "Release $GITHUB_REF_NAME" > notes.md
+            gh release create "$GITHUB_REF_NAME" dist/*.pkg --verify-tag --notes-file notes.md \
               --title "os-network-provisioner ${{ needs.build.outputs.version }}"
           fi
