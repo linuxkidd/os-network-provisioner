@@ -15,7 +15,8 @@ code { font-size: .95em; }
 <a href="https://github.com/linuxkidd/os-network-provisioner">os-network-provisioner</a> plugin.</p>
 <h2>Add the repository</h2>
 <p>As root on the OPNsense shell:</p>
-<pre><code>fetch -o /usr/local/etc/pkg/keys/networkprovisioner.pub https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.pub
+<pre><code>mkdir -p /usr/local/etc/pkg/keys
+fetch -o /usr/local/etc/pkg/keys/networkprovisioner.pub https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.pub
 fetch -o /usr/local/etc/pkg/repos/networkprovisioner.conf https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.conf
 pkg update</code></pre>
 <p>Then install <b>os-network-provisioner</b> from System &gt; Firmware &gt; Plugins, or with

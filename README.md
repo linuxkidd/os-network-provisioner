@@ -4,6 +4,21 @@ OPNsense plugin that sets up a complete new network from one form: a VLAN, an
 assigned interface with a gateway address, a Kea DHCP subnet, and membership in
 a firewall group. Everything is checked before anything is written.
 
+## Contents
+
+- [What it does](#what-it-does)
+- [Requirements](#requirements)
+- [Using it](#using-it)
+- [Permissions](#permissions)
+- [API](#api)
+- [How it works](#how-it-works)
+- [Installing](#installing)
+  - [From the package repository (recommended)](#from-the-package-repository-recommended)
+  - [From a release file](#from-a-release-file)
+  - [Building it yourself](#building-it-yourself)
+- [Releasing](#releasing)
+- [Testing](#testing)
+
 ![The Network Provisioner page](docs/screenshots/form.png)
 
 ## What it does
@@ -129,6 +144,7 @@ Releases are published as a signed package repository. Add it once, as root on
 the OPNsense shell:
 
 ```sh
+mkdir -p /usr/local/etc/pkg/keys
 fetch -o /usr/local/etc/pkg/keys/networkprovisioner.pub https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.pub
 fetch -o /usr/local/etc/pkg/repos/networkprovisioner.conf https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.conf
 pkg update
