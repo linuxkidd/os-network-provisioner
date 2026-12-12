@@ -121,47 +121,70 @@ and REST API), so OPNsense's validation applies:
 4. The VLAN, interface, firewall and Kea are applied and verified (device has its
    address, Kea is running).
 
-## How to Compile and Install on OPNsense
-To install this custom plugin, you will need root SSH access to your OPNsense box to utilize the FreeBSD tools framework.
+## Installing
 
-1. Clone the `os-network-provisioner` repository:
-```
-pkg install git
-git clone https://github.com/linuxkidd/os-network-provisioner.git
-```
+### From the package repository (recommended)
 
-2. Clone the OPNsense Tools/Ports tree (if not already present):
+Releases are published as a signed package repository. Add it once, as root on
+the OPNsense shell:
 
-```
-git clone https://github.com/opnsense/tools /usr/tools
-git clone https://github.com/opnsense/plugins /usr/plugins
+```sh
+fetch -o /usr/local/etc/pkg/keys/networkprovisioner.pub https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.pub
+fetch -o /usr/local/etc/pkg/repos/networkprovisioner.conf https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.conf
+pkg update
 ```
 
-3. Move the plugin to the build tree:
+Then install **os-network-provisioner** from **System > Firmware > Plugins** (or
+`pkg install os-network-provisioner`). New releases then arrive with the normal
+firmware updates. The package works on any OPNsense version and architecture.
 
-```
-mv /root/os-network-provisioner /usr/plugins/net/network-provisioner
-```
+The repository's catalog is signed; `pkg` refuses it if the signature does not
+match the key above. The same public key is in this repository at
+[`repo/networkprovisioner.pub`](repo/networkprovisioner.pub) for comparison.
 
-4. Build the package:
-```
-cd /usr/plugins/net/network-provisioner
-make package
-```
+To remove the repository again:
 
-5. Install the compiled package:
-
-```
-pkg install work/pkg/os-network-provisioner-2.0.pkg
+```sh
+rm /usr/local/etc/pkg/repos/networkprovisioner.conf /usr/local/etc/pkg/keys/networkprovisioner.pub
 ```
 
-6. Restart the Web GUI:
+### From a release file
 
-```
-configctl webgui restart
+Download `os-network-provisioner-<version>.pkg` from the
+[releases page](https://github.com/linuxkidd/os-network-provisioner/releases), copy it
+to the firewall and run `pkg add os-network-provisioner-<version>.pkg`. Updates are
+then manual.
+
+### Building it yourself
+
+On OPNsense or any FreeBSD host (uses `fetch` and `pkg` from the base system):
+
+```sh
+fetch -o - https://github.com/linuxkidd/os-network-provisioner/archive/main.tar.gz | tar -xzf -
+sh os-network-provisioner-main/ci/build-package.sh /tmp/dist
+pkg add /tmp/dist/os-network-provisioner-*.pkg
 ```
 
-Once the web GUI restarts, log in as an administrator. You will see a new "Network Provisioner" menu item under Interfaces, allowing you to rapidly deploy a new network.
+`ci/build-package.sh` downloads the build framework from
+[opnsense/plugins](https://github.com/opnsense/plugins) and runs its `make package`.
+
+After installing, log in as an administrator: **Network Provisioner** appears under
+**Interfaces**.
+
+## Releasing
+
+[`.github/workflows/package.yml`](.github/workflows/package.yml) lints and builds the
+package on FreeBSD for every push and pull request. To publish a release:
+
+1. Set `PLUGIN_VERSION` in `Makefile` and add a changelog entry to `pkg-descr`
+   (shown in OPNsense's plugin details).
+2. Merge to `main`, then tag and push: `git tag -a v2.0.1 -m "..." && git push origin v2.0.1`.
+   The tag must be `v` + `PLUGIN_VERSION`.
+3. The workflow signs the repository, deploys it to GitHub Pages and creates a
+   GitHub release with the package, using the tag message as release notes.
+
+The signing key is the repository secret `PKG_SIGNING_KEY`; its public half is
+`repo/networkprovisioner.pub`. The build stops if the two do not match.
 
 ## Testing
 

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>os-network-provisioner package repository</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+pre { background: #f4f4f4; padding: .8rem 1rem; overflow-x: auto; }
+code { font-size: .95em; }
+</style>
+</head>
+<body>
+<h1>os-network-provisioner package repository</h1>
+<p>Signed OPNsense package repository for the
+<a href="https://github.com/linuxkidd/os-network-provisioner">os-network-provisioner</a> plugin.</p>
+<h2>Add the repository</h2>
+<p>As root on the OPNsense shell:</p>
+<pre><code>fetch -o /usr/local/etc/pkg/keys/networkprovisioner.pub https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.pub
+fetch -o /usr/local/etc/pkg/repos/networkprovisioner.conf https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.conf
+pkg update</code></pre>
+<p>Then install <b>os-network-provisioner</b> from System &gt; Firmware &gt; Plugins, or with
+<code>pkg install os-network-provisioner</code>. Updates appear with the regular firmware updates.</p>
+<h2>Remove the repository</h2>
+<pre><code>rm /usr/local/etc/pkg/repos/networkprovisioner.conf /usr/local/etc/pkg/keys/networkprovisioner.pub</code></pre>
+</body>
+</html>
