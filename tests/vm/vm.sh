@@ -7,6 +7,7 @@
 #   tests/vm/vm.sh deploy            copy the plugin from src/ into the running VM
 #   tests/vm/vm.sh test [ARGS]       run the test suite (ARGS go to unittest, e.g. -k dhcp)
 #   tests/vm/vm.sh all               start + deploy + test + stop (exit code = test result)
+#   tests/vm/vm.sh screenshots       fresh VM + deploy, regenerate docs/screenshots (needs Firefox)
 #   tests/vm/vm.sh stop | status | ssh [CMD] | console | destroy
 #
 # Environment:
@@ -252,6 +253,16 @@ cmd_all() {
     return $rc
 }
 
+cmd_screenshots() {
+    is_running && cmd_stop
+    cmd_start
+    local rc=0
+    { cmd_deploy && NPV_VM_DIR="$VM_DIR" NPV_SSH_PORT="$SSH_PORT" NPV_HTTPS_PORT="$HTTPS_PORT" \
+        python3 "$HERE/screenshots.py" "$REPO/docs/screenshots"; } || rc=$?
+    cmd_stop
+    return $rc
+}
+
 cmd_status() {
     if is_running; then
         echo "running (pid $(cat "$PIDFILE")), version $(version)"
@@ -276,9 +287,10 @@ case "${1:-}" in
     deploy)  cmd_deploy ;;
     test)    shift; cmd_test "$@" ;;
     all)     shift; cmd_all "$@" ;;
+    screenshots) cmd_screenshots ;;
     status)  cmd_status ;;
     ssh)     shift; if [[ $# -gt 0 ]]; then guest "$*"; else ssh "${SSH_OPTS[@]}" -p "$SSH_PORT" root@127.0.0.1; fi ;;
     console) exec "${CONSOLE[@]}" interactive ;;
     destroy) cmd_destroy ;;
-    *) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

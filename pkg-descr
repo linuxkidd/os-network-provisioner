@@ -1,3 +1,5 @@
-This plugin provides a zero-touch orchestration interface to automatically
-provision VLANs, assign logical interfaces, add them to specific firewall 
-groups, and generate Kea DHCP scopes in a single atomic transaction.
+This plugin provisions a complete new network from one form: it creates a
+VLAN, assigns it as an interface with a gateway address, adds it to a
+firewall group and creates a Kea DHCPv4 subnet for it. All checks run
+before anything is written, changes go through OPNsense's own models, and
+the VLAN is rolled back if OPNsense rejects any later part.
