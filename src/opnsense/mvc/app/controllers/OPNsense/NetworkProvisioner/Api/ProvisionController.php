@@ -18,6 +18,7 @@ class ProvisionController extends ApiControllerBase
     const MASK_MIN = 8;
     const MASK_MAX = 30;
     const IFNAME_MAX = 15;
+    const PARENT_RE = '/^[a-zA-Z][a-zA-Z0-9]*$/';
 
     private function get_net_bounds($ip, $cidr)
     {
@@ -120,6 +121,74 @@ class ProvisionController extends ApiControllerBase
         return is_array($list) ? $list : null;
     }
 
+    /**
+     * Why a device cannot be a VLAN parent, or null when it can. Mirrors the
+     * rules of OPNsense's own VLAN parent field (VlanInterfaceField).
+     */
+    private function vlan_parent_problem($device, array $details)
+    {
+        if (preg_match('/^(lo|enc|pflog|pfsync)\d/', $device)) {
+            return "is a pseudo-device";
+        }
+        if (strpos($device, 'bridge') === 0) {
+            return "is a bridge";
+        }
+        if (strpos($device, 'qinq') === 0 || !empty($details['vlan'])) {
+            return "is itself a VLAN";
+        }
+        if (in_array('pointopoint', $details['flags'] ?? [], true)) {
+            return "is a point-to-point link";
+        }
+        if (!preg_match(self::PARENT_RE, $device)) {
+            return "has a name this plugin cannot use as a parent";
+        }
+        return null;
+    }
+
+    /**
+     * GET /api/networkprovisioner/provision/parents
+     * Devices that can carry a VLAN, for the parent interface dropdown.
+     */
+    public function parentsAction()
+    {
+        $sys = $this->system_interfaces(new Backend());
+        if ($sys === null) {
+            return ["status" => "failed", "message" => "Could not read the system interface list.", "parents" => []];
+        }
+
+        // device -> [interface key, display name] for assigned devices
+        $assigned = [];
+        $cfg = Config::getInstance()->object();
+        if (isset($cfg->interfaces)) {
+            foreach ($cfg->interfaces->children() as $key => $node) {
+                if ((string)$node->if !== '') {
+                    $name = (string)$node->descr !== '' ? (string)$node->descr : strtoupper($key);
+                    $assigned[(string)$node->if] = [$key, $name];
+                }
+            }
+        }
+
+        $parents = [];
+        foreach ($sys as $device => $details) {
+            if ($this->vlan_parent_problem($device, $details) !== null) {
+                continue;
+            }
+            $mac = $details['macaddr'] ?? '';
+            [$ifname, $name] = $assigned[$device] ?? ['', ''];
+            $parents[] = [
+                "device" => $device,
+                "macaddr" => $mac,
+                "ifname" => $ifname,
+                "interface" => $name,
+                "label" => $device . ($mac !== '' ? " ({$mac})" : '') . ($name !== '' ? " [{$name}]" : ''),
+            ];
+        }
+        usort($parents, function ($a, $b) {
+            return strnatcmp($a['device'], $b['device']);
+        });
+        return ["status" => "ok", "parents" => $parents];
+    }
+
     private function kea_process_running()
     {
         exec('/bin/pgrep -qx kea-dhcp4', $unused, $rc);
@@ -218,7 +287,7 @@ class ProvisionController extends ApiControllerBase
         if ($mask === null || !preg_match('/^\d{1,2}$/', $mask) || (int)$mask < self::MASK_MIN || (int)$mask > self::MASK_MAX) {
             $errors[] = "Subnet Mask must be a CIDR prefix between " . self::MASK_MIN . " and " . self::MASK_MAX . ".";
         }
-        if ($parent_if === null || !preg_match('/^[a-zA-Z][a-zA-Z0-9]*$/', $parent_if)) {
+        if ($parent_if === null || !preg_match(self::PARENT_RE, $parent_if)) {
             $errors[] = "Parent Interface must be a device name such as 'vtnet0' or 'igb1'.";
         }
         if ($fw_group === null || ($fw_group !== '' && !preg_match('/^[a-zA-Z0-9_-]+$/', $fw_group))) {
@@ -281,13 +350,20 @@ class ProvisionController extends ApiControllerBase
 
             $error_count = 0;
 
-            // Parent device must exist and be able to carry VLANs
+            // Parent device must exist and be able to carry VLANs (same rules
+            // as the parent dropdown, see parentsAction()).
             if (!isset($sys_ifs[$parent_if])) {
-                $log[] = "Parent Interface '{$parent_if}' does not exist on this system. Available: "
-                    . implode(', ', array_keys($sys_ifs)) . ".";
+                $usable = [];
+                foreach ($sys_ifs as $dev => $details) {
+                    if ($this->vlan_parent_problem($dev, $details) === null) {
+                        $usable[] = $dev;
+                    }
+                }
+                $log[] = "Parent Interface '{$parent_if}' does not exist on this system. Usable: "
+                    . implode(', ', $usable) . ".";
                 $error_count++;
-            } elseif (preg_match('/^(lo|enc|pflog|pfsync)\d+$/', $parent_if)) {
-                $log[] = "Parent Interface '{$parent_if}' is a pseudo-device and cannot carry VLANs.";
+            } elseif (($why = $this->vlan_parent_problem($parent_if, $sys_ifs[$parent_if])) !== null) {
+                $log[] = "Parent Interface '{$parent_if}' cannot carry VLANs: it {$why}.";
                 $error_count++;
             }
 

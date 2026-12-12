@@ -13,8 +13,9 @@ import re
 import threading
 import unittest
 
+from browser import Browser, firefox_path
 from npvlib import (
-    UiSession, api, config_digest, config_xml, group_members, guest, guest_php,
+    BASE, ROOT_PASSWORD, UiSession, api, config_digest, config_xml, group_members, guest, guest_php,
     guest_rc, interface_by_descr, interfaces, kea_interfaces, kea_subnet,
     provision, split_list, vlans,
 )
@@ -462,6 +463,8 @@ class Test09WebUi(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("Automated Network Provisioning", body, self.describe(body, url))
         self.assertIn('id="btn_provision"', body)
+        self.assertRegex(body, r'<select id="parent_if"', "parent interface is not a dropdown")
+        self.assertIn(PARENTS_PATH, body)
         self.assertIn("/api/networkprovisioner/provision/run", body)
 
     def test_menu_entry(self):
@@ -547,6 +550,162 @@ $g->interfaces = implode(',', array_diff(explode(',', (string)$g->interfaces), [
 Config::getInstance()->save();
 Config::getInstance()->unlock();
 """)
+
+
+PARENTS_PATH = "/api/networkprovisioner/provision/parents"
+
+
+class Test11ParentDropdown(NoChangeMixin, unittest.TestCase):
+    """The parent interface dropdown and the server's parent rules agree."""
+
+    def parents(self, user="root"):
+        r = api(method="GET", path=PARENTS_PATH, user=user)
+        self.assertEqual(r.code, 200, r)
+        self.assertEqual(r.status, "ok", r)
+        return {p["device"]: p for p in r.json["parents"]}
+
+    def test_lists_vlan_capable_devices(self):
+        p = self.parents()
+        self.assertEqual(p["vtnet0"]["ifname"], "lan")
+        self.assertIn("[LAN]", p["vtnet0"]["label"])
+        self.assertIn("52:54:00:4e:50:01", p["vtnet0"]["label"])
+        self.assertIn("[WAN]", p["vtnet1"]["label"])
+        self.assertIn(client_jail(), p, "unassigned epair should be offered as a parent")
+        for dev in ("lo0", "enc0", "pflog0", "pfsync0"):
+            self.assertNotIn(dev, p)
+        self.assertFalse([d for d in p if "_vlan" in d or d.startswith(("vlan", "qinq"))],
+                         f"VLAN devices must not be offered as parents: {sorted(p)}")
+        self.assertEqual(list(p), sorted(p, key=lambda d: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", d)]))
+
+    def test_bridge_not_listed_and_rejected(self):
+        bridge = guest("ifconfig bridge create").strip()
+        try:
+            self.assertNotIn(bridge, self.parents())
+            before = config_digest()
+            r = provision(vlan_id="110", description="On Bridge", network="10.110.0.0", parent_if=bridge, fw_group="")
+            self.assertRejected(r, f"'{bridge}' cannot carry VLANs: it is a bridge")
+            self.assertNoChange(before)
+        finally:
+            guest(f"ifconfig {bridge} destroy", check=False)
+
+    def test_operator_can_list_parents(self):
+        self.assertIn("vtnet0", self.parents(user="npv_operator"))
+
+    def test_nopriv_cannot_list_parents(self):
+        self.assertEqual(api(method="GET", path=PARENTS_PATH, user="npv_nopriv").code, 403)
+
+
+class Test12BrowserUi(unittest.TestCase):
+    """Runs the page's JavaScript in headless Firefox (skipped without it):
+    the dropdown is filled from the API, and a network can be provisioned
+    from the browser, using session auth and the CSRF token like a user."""
+
+    OPTIONS_JS = """
+        const s = document.getElementById('parent_if');
+        if (!s || s.disabled || !s.options.length || !s.options[0].value) return null;
+        return {value: s.value, options: Array.from(s.options).map(o => [o.value, o.text])};
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        if not firefox_path():
+            raise unittest.SkipTest("firefox not installed")
+        cls.b = Browser()
+        cls.b.goto(BASE + "/")
+        cls.b.js("""
+            document.querySelector('[name=usernamefld]').value = 'root';
+            document.querySelector('[name=passwordfld]').value = '%s';
+            document.querySelector('[name=login]').click();
+            return true;
+        """ % ROOT_PASSWORD)
+        cls.b.wait_js("return document.readyState === 'complete' && !document.querySelector('[name=usernamefld]');")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.b.quit()
+
+    def open_page(self):
+        # Retry: OPNsense 26.7 sometimes serves large pages damaged (see README).
+        for _ in range(4):
+            self.b.goto(BASE + "/ui/networkprovisioner")
+            try:
+                return self.b.wait_js(self.OPTIONS_JS, timeout=15)
+            except TimeoutError:
+                continue
+        self.fail("parent dropdown was never populated")
+
+    def test_01_dropdown_filled_from_api(self):
+        state = self.open_page()
+        api_devices = [p["device"] for p in api(method="GET", path=PARENTS_PATH).json["parents"]]
+        self.assertEqual([v for v, _ in state["options"]], api_devices)
+        self.assertEqual(state["value"], "vtnet0", "vtnet0 should be preselected")
+        self.assertIn("[LAN]", dict(state["options"])["vtnet0"])
+
+    def test_01b_default_choice_order(self):
+        # vtnet0 is also LAN in the VM, so feed the page other interface lists
+        # (stubbing only the parents call) to check the preference order:
+        # vtnet0, then the LAN device, then the first entry.
+        self.open_page()
+        cases = [
+            ([("igb0", "lan"), ("igb1", ""), ("vtnet0", "")], "vtnet0"),
+            ([("igb1", ""), ("igb0", "lan")], "igb0"),
+            ([("igb1", ""), ("igb2", "")], "igb1"),
+        ]
+        for parents, expected in cases:
+            with self.subTest(expected=expected):
+                data = json.dumps({"status": "ok", "parents": [
+                    {"device": d, "ifname": i, "label": d, "macaddr": "", "interface": ""} for d, i in parents]})
+                self.b.js("""
+                    if (!window.__npvAjax) { window.__npvAjax = $.ajax; }
+                    $.ajax = function(o) {
+                        if (o && o.url && o.url.endsWith('/provision/parents')) {
+                            return $.Deferred().resolve(%s).promise();
+                        }
+                        return window.__npvAjax.apply(this, arguments);
+                    };
+                    document.getElementById('parent_if').innerHTML = '';  // no previous choice
+                    document.getElementById('btn_parents_refresh').click();
+                    return true;
+                """ % data)
+                state = self.b.wait_js(self.OPTIONS_JS)
+                self.assertEqual(state["value"], expected)
+        self.b.js("$.ajax = window.__npvAjax; return true;")
+
+    def test_02_refresh_keeps_selection(self):
+        self.open_page()
+        self.b.js("document.getElementById('parent_if').value = 'vtnet1'; return true;")
+        self.b.js("document.getElementById('btn_parents_refresh').click(); return true;")
+        state = self.b.wait_js(self.OPTIONS_JS)
+        self.assertEqual(state["value"], "vtnet1")
+
+    def test_03_provision_from_browser(self):
+        parent = client_jail()
+        state = self.open_page()
+        self.assertIn(parent, [v for v, _ in state["options"]])
+        self.b.js("""
+            const set = (id, v) => { document.getElementById(id).value = v; };
+            set('vlan_id', '120'); set('description', 'Browser Net');
+            set('network', '10.120.0.0'); set('mask', '24');
+            set('parent_if', '%s'); set('fw_group', '');
+            document.getElementById('btn_provision').click();
+            return true;
+        """ % parent)
+        text = self.b.wait_js("""
+            const t = document.getElementById('provision_status').innerText;
+            return (t.includes('Complete') || t.includes('Error')) && !document.getElementById('btn_provision').disabled ? t : null;
+        """, timeout=120)
+        self.assertIn("Provisioning Complete.", text)
+        cfg = config_xml()
+        self.assertTrue([v for v in vlans(cfg) if v.findtext("tag") == "120" and v.findtext("if") == parent])
+
+    def test_04_error_shown_in_browser(self):
+        self.open_page()
+        self.b.js("document.getElementById('vlan_id').value = '0'; document.getElementById('btn_provision').click(); return true;")
+        text = self.b.wait_js("""
+            const t = document.getElementById('provision_status').innerText;
+            return t.includes('Error') ? t : null;
+        """)
+        self.assertIn("VLAN ID must be a number between 1 and 4094", text)
 
 
 class Test98DeviceSanity(NoChangeMixin, unittest.TestCase):

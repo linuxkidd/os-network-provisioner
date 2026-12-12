@@ -7,7 +7,7 @@ needed) and check both what it reports and what actually happened on the box.
 
 Linux host with `qemu-system-x86_64`, `qemu-img`, `/dev/kvm` access (falls back
 to slow emulation without it), `python3`, `ssh`/`scp`, `curl`, `openssl`,
-`bunzip2`. About 4 GB of disk in `~/.cache/opnsense-vm`.
+`bunzip2`; optionally Firefox 129+ for the browser tests. About 4 GB of disk in `~/.cache/opnsense-vm`.
 
 ## Usage
 
@@ -25,6 +25,7 @@ tests/vm/vm.sh test                   # whole suite
 tests/vm/vm.sh test -k Validation     # a subset (unittest -k pattern)
 tests/vm/vm.sh ssh                    # root shell (or: vm.sh ssh 'ifconfig -l')
 tests/vm/vm.sh console                # serial console (Ctrl-] detaches)
+tests/vm/vm.sh screenshots            # fresh VM, regenerate docs/screenshots (needs Firefox)
 tests/vm/vm.sh stop
 ```
 
@@ -62,6 +63,8 @@ API credentials are in `~/.cache/opnsense-vm/creds.json`.
 | `Test06Concurrency` | Two simultaneous identical requests create one network |
 | `Test07KeaRestart` | Kea is running again after each of several provisions (catches the keactrl stop/start race) |
 | `Test10ModelIntegration` | Entries are written by OPNsense's MVC models; a broken unrelated entry doesn't block; a model rejection after the VLAN was saved rolls the VLAN back |
+| `Test11ParentDropdown` | Parent dropdown endpoint: lists VLAN-capable devices with LAN/WAN labels, hides pseudo/VLAN/bridge devices; server applies the same rules; ACL |
+| `Test12BrowserUi` | Headless Firefox runs the page's JavaScript: dropdown filled from the API, default order vtnet0 → LAN → first, refresh keeps the choice, provisioning and errors from the browser (skipped without Firefox) |
 | `Test98DeviceSanity` | Refuses a missing or pseudo-device parent, a VLAN device name over 15 chars, or a device name already present; Kea stays up |
 | `Test08Acl` | Plugin privilege grants the API and nothing else; no privilege → 403 |
 | `Test09WebUi` | Page renders, menu entry, session + CSRF API call |
@@ -73,6 +76,8 @@ API credentials are in `~/.cache/opnsense-vm/creds.json`.
 - `vm/console.py` — serial console driver (used before SSH exists)
 - `vm/guest/*.php` — run inside the VM to build the golden image / grant privileges
 - `npvlib.py` — API, SSH and config.xml helpers for tests
+- `browser.py` — minimal headless-Firefox driver (WebDriver BiDi, stdlib only)
+- `vm/screenshots.py` — captures the README screenshots
 - `test_provisioner.py` — the suite
 
 ## Known platform quirk
