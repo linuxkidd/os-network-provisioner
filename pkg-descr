@@ -9,6 +9,12 @@ WWW: https://github.com/linuxkidd/os-network-provisioner
 Plugin Changelog
 ================
 
+2.0.2
+
+* Install instructions: create the pkg keys folder first (needed on a fresh install)
+* README table of contents
+* Plugin code unchanged
+
 2.0.1
 
 * Published as a signed package repository (see the project page to add it)
