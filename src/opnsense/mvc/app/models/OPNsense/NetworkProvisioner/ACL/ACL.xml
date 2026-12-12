@@ -4,7 +4,8 @@
         <name>Interfaces: Network Provisioner</name>
         <description>Allow access to the Network Provisioner interface.</description>
         <patterns>
-            <pattern>OPNsense/NetworkProvisioner/*</pattern>
+            <pattern>ui/networkprovisioner/*</pattern>
+            <pattern>api/networkprovisioner/*</pattern>
         </patterns>
     </page-interfaces-networkprovisioner>
 </acl>
