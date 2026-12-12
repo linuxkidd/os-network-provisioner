@@ -129,6 +129,7 @@ Releases are published as a signed package repository. Add it once, as root on
 the OPNsense shell:
 
 ```sh
+mkdir -p /usr/local/etc/pkg/keys
 fetch -o /usr/local/etc/pkg/keys/networkprovisioner.pub https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.pub
 fetch -o /usr/local/etc/pkg/repos/networkprovisioner.conf https://linuxkidd.github.io/os-network-provisioner/networkprovisioner.conf
 pkg update
