@@ -47,7 +47,23 @@
 
 <script>
     $(document).ready(function() {
+        const COLORS = { success: "green", partial: "darkorange", failed: "red" };
+
+        function showResult(color, message, lines) {
+            // Build with .text() so config-derived strings are never parsed as HTML.
+            const $status = $("#provision_status").empty();
+            $status.append($("<span>").css("color", color).text(message));
+            if (lines && lines.length) {
+                $status.append($("<br>"), $("<pre>").text(lines.join("\n")));
+            }
+        }
+
         $("#btn_provision").click(function() {
+            const $btn = $(this);
+            if ($btn.prop("disabled")) {
+                return;
+            }
+
             let payload = {
                 vlan_id: $("#vlan_id").val(),
                 description: $("#description").val(),
@@ -56,9 +72,10 @@
                 parent_if: $("#parent_if").val(),
                 fw_group: $("#fw_group").val()
             };
-            
-            $("#provision_status").html("<span style='color:blue;'>Provisioning in progress... Please wait.</span>");
-            
+
+            $btn.prop("disabled", true);
+            showResult("blue", "Provisioning in progress... Please wait.", []);
+
             $.ajax({
                 type: "POST",
                 url: "/api/networkprovisioner/provision/run",
@@ -66,14 +83,27 @@
                 data: JSON.stringify(payload),
                 contentType: "application/json",
                 success: function(data) {
-                    if (data.status === "success") {
-                        $("#provision_status").html("<span style='color:green;'>" + data.message + "</span><br><pre>" + data.log.join('\n') + "</pre>");
-                    } else {
-                        $("#provision_status").html("<span style='color:red;'>Error: " + data.message + "</span><br><pre>" + data.log.join('\n') + "</pre>");
-                    }
+                    data = data || {};
+                    const log = Array.isArray(data.log) ? data.log : [];
+                    const message = data.message || "No message returned.";
+                    const color = COLORS[data.status] || "red";
+                    showResult(color, data.status === "success" ? message : "Error: " + message, log);
                 },
-                error: function() {
-                    $("#provision_status").html("<span style='color:red;'>API Request Failed. Check console or core logs.</span><br><pre>" + data.message + "<br>" + data.log.join('\n') + "</pre>");
+                error: function(xhr, status, err) {
+                    let lines = [];
+                    let message = "API request failed: " + (xhr.status || "") + " " + (err || status);
+                    if (xhr.responseJSON && xhr.responseJSON.message) {
+                        message += " - " + xhr.responseJSON.message;
+                        if (Array.isArray(xhr.responseJSON.log)) {
+                            lines = xhr.responseJSON.log;
+                        }
+                    } else if (xhr.responseText) {
+                        lines = [xhr.responseText];
+                    }
+                    showResult("red", message, lines);
+                },
+                complete: function() {
+                    $btn.prop("disabled", false);
                 }
             });
         });
