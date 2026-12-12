@@ -26,7 +26,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: PHP syntax
         run: |
           find src -name '*.php' -o -name '*.inc' | sort | while read -r f; do
@@ -45,7 +45,7 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Version and tag
         id: meta
@@ -82,7 +82,7 @@ jobs:
               rm -f /tmp/signing.key
             fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package
           path: dist/*.pkg
@@ -96,7 +96,7 @@ jobs:
             exit 1
           }
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           path: site
@@ -115,9 +115,9 @@ jobs:
     steps:
       - name: Deploy repository to GitHub Pages
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: package
           path: dist
