@@ -1,0 +1,135 @@
+name: Package
+
+# Every push and pull request: lint, then build the package on FreeBSD.
+# A tag v<PLUGIN_VERSION> (e.g. v2.0.1) also publishes the signed pkg
+# repository to GitHub Pages and attaches the package to a GitHub release.
+#
+# Setup (once): repository secret PKG_SIGNING_KEY holding the RSA private key
+# whose public half is repo/networkprovisioner.pub; Pages source set to
+# "GitHub Actions", with tags v* allowed to deploy to github-pages.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax
+        run: |
+          find src -name '*.php' -o -name '*.inc' | sort | while read -r f; do
+            php -l "$f" >/dev/null || { php -l "$f"; exit 1; }
+          done
+      - name: XML well-formed
+        run: |
+          find src -name '*.xml' | sort | xargs -n1 python3 -c \
+            'import sys, xml.etree.ElementTree as E; E.parse(sys.argv[1])'
+      - name: Shell syntax
+        run: for f in ci/*.sh tests/vm/vm.sh; do bash -n "$f"; done
+
+  build:
+    needs: lint
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version and tag
+        id: meta
+        run: |
+          v=$(sed -n 's/^PLUGIN_VERSION=[[:space:]]*//p' Makefile)
+          r=$(sed -n 's/^PLUGIN_REVISION=[[:space:]]*//p' Makefile)
+          [ -n "$r" ] && [ "$r" != 0 ] && v="${v}_${r}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$v" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match the Makefile version (expected v$v)"
+            exit 1
+          fi
+          echo "PLUGIN_HASH=$(git rev-parse --short=9 HEAD)" >> "$GITHUB_ENV"
+          echo "PLUGIN_TREE=$(git rev-parse --short=9 'HEAD^{tree}')" >> "$GITHUB_ENV"
+
+      - name: Build package (and signed repository for tags) on FreeBSD
+        uses: vmactions/freebsd-vm@v1
+        env:
+          PKG_SIGNING_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.PKG_SIGNING_KEY || '' }}
+        with:
+          release: "15.1"
+          usesh: true
+          sync: rsync
+          copyback: true
+          envs: 'PLUGIN_HASH PLUGIN_TREE PKG_SIGNING_KEY'
+          run: |
+            set -e
+            sh ci/build-package.sh dist
+            pkg info -F dist/*.pkg
+            if [ -n "$PKG_SIGNING_KEY" ]; then
+              umask 077
+              printf '%s\n' "$PKG_SIGNING_KEY" > /tmp/signing.key
+              sh ci/build-repo.sh dist site /tmp/signing.key
+              rm -f /tmp/signing.key
+            fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: dist/*.pkg
+          if-no-files-found: error
+
+      - name: Check repository was built
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          test -f site/repo/packagesite.pkg || {
+            echo "::error::No signed repository: is the PKG_SIGNING_KEY secret set?"
+            exit 1
+          }
+
+      - uses: actions/upload-pages-artifact@v3
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          path: site
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy repository to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: dist
+
+      - name: GitHub release with the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.pkg --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.pkg --verify-tag --notes-from-tag \
+              --title "os-network-provisioner ${{ needs.build.outputs.version }}"
+          fi

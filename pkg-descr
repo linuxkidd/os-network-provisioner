@@ -3,3 +3,25 @@ VLAN, assigns it as an interface with a gateway address, adds it to a
 firewall group and creates a Kea DHCPv4 subnet for it. All checks run
 before anything is written, changes go through OPNsense's own models, and
 the VLAN is rolled back if OPNsense rejects any later part.
+
+WWW: https://github.com/linuxkidd/os-network-provisioner
+
+Plugin Changelog
+================
+
+2.0.1
+
+* Published as a signed package repository (see the project page to add it)
+* Package metadata: project page, licence, one package for all OPNsense versions
+
+2.0
+
+* Write changes through OPNsense's MVC models (VLAN, interface assignment, Kea, firewall group), with VLAN rollback if a later step is rejected
+* Parent interface dropdown listing VLAN-capable devices, defaulting to vtnet0, then LAN
+* Stricter validation: aligned network address, overlaps with interfaces, Kea subnets, interface and group names, 15-character device name limit
+* Config locking, verified apply, and a reliable Kea restart
+* Privilege covers the page and API only
+
+1.0
+
+* Initial release
