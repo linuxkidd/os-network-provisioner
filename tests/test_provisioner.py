@@ -686,7 +686,7 @@ class Test12BrowserUi(unittest.TestCase):
             const s = document.getElementById('mask');
             return {value: s.value, options: Array.from(s.options).map(o => [o.value, o.text])};
         """)
-        expected = [[str(n), f"/{n} - {ipaddress.ip_network(f'0.0.0.0/{n}').netmask}"] for n in range(8, 31)]
+        expected = [[str(n), f"{ipaddress.ip_network(f'0.0.0.0/{n}').netmask} /{n}"] for n in range(8, 31)]
         self.assertEqual(state["options"], expected)
         self.assertEqual(state["value"], "28")
 

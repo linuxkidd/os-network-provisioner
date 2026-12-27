@@ -58,7 +58,7 @@ Open **Interfaces > Network Provisioner**, fill in the form and press
 | VLAN ID | 1–4094, not already used on the parent interface |
 | Description | Letters, digits, spaces, `_` and `-`, up to 64 characters. Spaces are removed for the interface name, which must not match an existing interface (including `LAN`/`WAN`) or firewall group |
 | Network Address | The network address of the subnet, for example `192.168.30.0` for a /24. A host address is refused with a suggestion |
-| Subnet Mask | Drop-down of `/8` to `/30`, each shown in CIDR and dotted-quad form (`/24 - 255.255.255.0`). Defaults to `/28`. Must not overlap an existing interface network or Kea subnet |
+| Subnet Mask | Drop-down of `/8` to `/30`, each shown in dotted-quad and CIDR form (`255.255.255.0 /24`). Defaults to `/28`. Must not overlap an existing interface network or Kea subnet |
 | Parent Interface | Devices that can carry a VLAN, labelled with their MAC address and assigned interface. Preselects `vtnet0` when present, otherwise the LAN device. The refresh button reloads the list and keeps your choice. The VLAN device name `<parent>_vlan<ID>` may be at most 15 characters |
 | Firewall Group | Name of an existing firewall group, or empty for none |
 

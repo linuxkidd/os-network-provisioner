@@ -75,7 +75,7 @@
                     const bits = Math.min(8, Math.max(0, prefix - offset));
                     return 256 - Math.pow(2, 8 - bits);
                 }).join(".");
-                $sel.append($("<option>").val(prefix).text("/" + prefix + " - " + quad));
+                $sel.append($("<option>").val(prefix).text(quad + " /" + prefix));
             }
             $sel.val("28");
         }
