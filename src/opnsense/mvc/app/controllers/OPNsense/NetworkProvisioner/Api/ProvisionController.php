@@ -551,6 +551,8 @@ class ProvisionController extends ApiControllerBase
             $subnet->subnet = "{$network}/{$mask}";
             $subnet->pools = "{$dhcp_start}-{$dhcp_end}";
             $subnet->description = $description;
+            // Identify clients by MAC address rather than client-id
+            $subnet->{'match-client-id'} = '0';
             if (!$this->validate_model($kea, 'Kea DHCPv4', $log, [$subnet->__reference, $kea->general->interfaces->__reference])) {
                 throw new ProvisionRollback("The Kea DHCP subnet was rejected by OPNsense.");
             }

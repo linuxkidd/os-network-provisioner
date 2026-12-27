@@ -22,8 +22,8 @@
                         <td><input type="text" id="network" class="form-control" placeholder="e.g. 192.168.20.0"></td>
                     </tr>
                     <tr>
-                        <td><label for="mask"><b>{{ lang._('Subnet Mask (CIDR)') }}</b></label></td>
-                        <td><input type="text" id="mask" class="form-control" placeholder="e.g. 24"></td>
+                        <td><label for="mask"><b>{{ lang._('Subnet Mask') }}</b></label></td>
+                        <td><select id="mask" class="form-control"></select></td>
                     </tr>
                     <tr>
                         <td><label for="parent_if"><b>{{ lang._('Parent Interface') }}</b></label></td>
@@ -67,6 +67,19 @@
             }
         }
 
+        // Same range as MASK_MIN and MASK_MAX in ProvisionController.
+        function loadMasks() {
+            const $sel = $("#mask").empty();
+            for (let prefix = 8; prefix <= 30; prefix++) {
+                const quad = [0, 8, 16, 24].map(function(offset) {
+                    const bits = Math.min(8, Math.max(0, prefix - offset));
+                    return 256 - Math.pow(2, 8 - bits);
+                }).join(".");
+                $sel.append($("<option>").val(prefix).text("/" + prefix + " - " + quad));
+            }
+            $sel.val("28");
+        }
+
         function loadParents() {
             const $sel = $("#parent_if");
             const previous = $sel.val();
@@ -102,6 +115,7 @@
         }
 
         $("#btn_parents_refresh").click(loadParents);
+        loadMasks();
         loadParents();
 
         $("#btn_provision").click(function() {
