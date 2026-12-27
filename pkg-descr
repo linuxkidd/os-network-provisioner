@@ -9,6 +9,12 @@ WWW: https://github.com/linuxkidd/os-network-provisioner
 Plugin Changelog
 ================
 
+2.0.3
+
+* Clients on provisioned networks now get a gateway, DNS and NTP server and domain name from Kea ("Auto collect option data" enabled and filled in)
+* "Match client-id" is disabled on provisioned Kea subnets, so clients are identified by MAC address
+* Subnet mask is a dropdown showing dotted quad and CIDR, defaulting to /28
+
 2.0.2
 
 * Install instructions: create the pkg keys folder first (needed on a fresh install)
