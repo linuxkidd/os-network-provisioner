@@ -189,6 +189,7 @@ class Test03Provision(NoChangeMixin, unittest.TestCase):
         self.assertIsNotNone(s, "Kea subnet missing")
         self.assertEqual(s.findtext("pools"), "10.20.0.2-10.20.0.254")
         self.assertEqual(s.findtext("match-client-id"), "0")
+        self.assertEqual(s.findtext("option_data_autocollect"), "1")
         self.assertTrue(s.get("uuid"))
 
     def test_03_runtime_state(self):
@@ -205,6 +206,10 @@ class Test03Provision(NoChangeMixin, unittest.TestCase):
         subnets = {s["subnet"]: s for s in conf["subnet4"]}
         self.assertIn("10.20.0.0/24", subnets)
         self.assertIs(subnets["10.20.0.0/24"]["match-client-id"], False)
+        options = {o["name"]: o["data"] for o in subnets["10.20.0.0/24"]["option-data"]}
+        for name in ("routers", "domain-name-servers", "ntp-servers"):
+            self.assertEqual(options.get(name), "10.20.0.1", name)
+        self.assertEqual(options.get("domain-name"), "internal")
         self.assertIn("vtnet0_vlan20", conf["interfaces-config"]["interfaces"])
 
     def test_05_duplicate_vlan_rejected(self):

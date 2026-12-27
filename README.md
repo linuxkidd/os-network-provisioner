@@ -33,6 +33,8 @@ interface and a firewall group, the plugin:
 3. Adds a Kea DHCPv4 subnet with a pool from the second to the last usable address
    (`192.168.30.2` – `192.168.30.254`) and serves DHCP on the new interface.
    *Match client-id* is disabled, so clients are identified by MAC address.
+   *Auto collect option data* is enabled, so clients get the interface address as
+   gateway, DNS and NTP server, plus the system domain name.
 4. Adds the interface to the firewall group, so the group's rules apply to it.
 5. Applies the changes (VLAN, interface, firewall, Kea) and checks that the device
    is up with its address and that Kea is running.
