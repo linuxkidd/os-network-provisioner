@@ -8,6 +8,7 @@ firewall groups TestGroup/OtherGroup, and a "pass ICMP on TestGroup" rule.
 Test classes and methods run in name order and later ones build on the state
 earlier ones leave behind (e.g. the duplicate checks need the first network).
 """
+import ipaddress
 import json
 import re
 import threading
@@ -187,6 +188,8 @@ class Test03Provision(NoChangeMixin, unittest.TestCase):
         s = kea_subnet(cfg, "10.20.0.0/24")
         self.assertIsNotNone(s, "Kea subnet missing")
         self.assertEqual(s.findtext("pools"), "10.20.0.2-10.20.0.254")
+        self.assertEqual(s.findtext("match-client-id"), "0")
+        self.assertEqual(s.findtext("option_data_autocollect"), "1")
         self.assertTrue(s.get("uuid"))
 
     def test_03_runtime_state(self):
@@ -200,7 +203,13 @@ class Test03Provision(NoChangeMixin, unittest.TestCase):
     def test_04_kea_serving(self):
         self.assertIn("10.20.0.1:67", guest("sockstat -4l | grep kea-dhcp4"), "Kea is not listening on the new interface")
         conf = json.loads(guest("cat /usr/local/etc/kea/kea-dhcp4.conf"))["Dhcp4"]
-        self.assertIn("10.20.0.0/24", [s["subnet"] for s in conf["subnet4"]])
+        subnets = {s["subnet"]: s for s in conf["subnet4"]}
+        self.assertIn("10.20.0.0/24", subnets)
+        self.assertIs(subnets["10.20.0.0/24"]["match-client-id"], False)
+        options = {o["name"]: o["data"] for o in subnets["10.20.0.0/24"]["option-data"]}
+        for name in ("routers", "domain-name-servers", "ntp-servers"):
+            self.assertEqual(options.get(name), "10.20.0.1", name)
+        self.assertEqual(options.get("domain-name"), "internal")
         self.assertIn("vtnet0_vlan20", conf["interfaces-config"]["interfaces"])
 
     def test_05_duplicate_vlan_rejected(self):
@@ -670,6 +679,16 @@ class Test12BrowserUi(unittest.TestCase):
                 state = self.b.wait_js(self.OPTIONS_JS)
                 self.assertEqual(state["value"], expected)
         self.b.js("$.ajax = window.__npvAjax; return true;")
+
+    def test_01c_mask_dropdown(self):
+        self.open_page()
+        state = self.b.js("""
+            const s = document.getElementById('mask');
+            return {value: s.value, options: Array.from(s.options).map(o => [o.value, o.text])};
+        """)
+        expected = [[str(n), f"{ipaddress.ip_network(f'0.0.0.0/{n}').netmask} /{n}"] for n in range(8, 31)]
+        self.assertEqual(state["options"], expected)
+        self.assertEqual(state["value"], "28")
 
     def test_02_refresh_keeps_selection(self):
         self.open_page()

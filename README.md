@@ -32,6 +32,9 @@ interface and a firewall group, the plugin:
    (`192.168.30.1/24`) as gateway.
 3. Adds a Kea DHCPv4 subnet with a pool from the second to the last usable address
    (`192.168.30.2` – `192.168.30.254`) and serves DHCP on the new interface.
+   *Match client-id* is disabled, so clients are identified by MAC address.
+   *Auto collect option data* is enabled, so clients get the interface address as
+   gateway, DNS and NTP server, plus the system domain name.
 4. Adds the interface to the firewall group, so the group's rules apply to it.
 5. Applies the changes (VLAN, interface, firewall, Kea) and checks that the device
    is up with its address and that Kea is running.
@@ -55,7 +58,7 @@ Open **Interfaces > Network Provisioner**, fill in the form and press
 | VLAN ID | 1–4094, not already used on the parent interface |
 | Description | Letters, digits, spaces, `_` and `-`, up to 64 characters. Spaces are removed for the interface name, which must not match an existing interface (including `LAN`/`WAN`) or firewall group |
 | Network Address | The network address of the subnet, for example `192.168.30.0` for a /24. A host address is refused with a suggestion |
-| Subnet Mask (CIDR) | 8–30. Must not overlap an existing interface network or Kea subnet |
+| Subnet Mask | Drop-down of `/8` to `/30`, each shown in dotted-quad and CIDR form (`255.255.255.0 /24`). Defaults to `/28`. Must not overlap an existing interface network or Kea subnet |
 | Parent Interface | Devices that can carry a VLAN, labelled with their MAC address and assigned interface. Preselects `vtnet0` when present, otherwise the LAN device. The refresh button reloads the list and keeps your choice. The VLAN device name `<parent>_vlan<ID>` may be at most 15 characters |
 | Firewall Group | Name of an existing firewall group, or empty for none |
 
